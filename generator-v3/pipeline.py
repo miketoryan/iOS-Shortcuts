@@ -8,10 +8,10 @@ import sys
 import tempfile
 from archive import decode, compare, require
 from builder import (A, I, P, Q, NAME, VPN, LOCAL, PROXY, LC, REFRESH,
-                     DEFAULT_RECIPE, build, empty, action, intent, uid, public_wifi, validate)
+                     DEFAULT_RECIPE, build, empty, action, intent, uid, public_wifi, public_setup, validate)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PUBLIC = {'WiFi-Check-V3': public_wifi}
+PUBLIC = {'WiFi-Check-V3': public_wifi, 'LC-Refresh-Setup-V3':public_setup}
 PRIVATE = {'B':'LC-V3-B','C':'LC-V3-C','D':'LC-V3-D','full':NAME,'direct':'LC-Refresh-V3-1'}
 
 

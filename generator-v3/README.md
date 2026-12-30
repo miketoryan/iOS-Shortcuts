@@ -12,7 +12,7 @@
 - `archive.py` 解析可信来源的小型、单块 AEA1 / AA01 归档和普通 plist。只提取 Shortcut.wflow。未知布局直接报错。此工具只比较结构和签名前后内容，设备仍需验证签名与动作注册。不要用它解析来历不明的归档。
 - `builder.py` 提供原生动作、变量引用、条件、网络、通知、VPN 和 App Intent 模板。通过 `template(wf, name, intent_id)` 提取实际注册动作。新应用需确认标识格式和实体参数，补充该应用的校验与最小对照。当前支持按 BundleIdentifier 和 AppIntentIdentifier 拼接标识的模板。
 - `pipeline.py` 负责公开配方白名单、虚构数据对照、私人生成、HubSign 或 macOS 命令行签名、签后比对。公开成品以确定性的动作 UUID 重建，比较完整 plist，只允许 WFWorkflowClientVersion 变化。任何其他差异中止发布。
-- 新公开配方应使用不含个人数据的工厂函数，加到 PUBLIC 并单独评审 GitHub 工作流中的发布文件清单。当前发布清单仅包含 WiFi-Check-V3。增加功能时另存版本，保持已分发的固定提交地址可用。
+- 新公开配方应使用不含个人数据的工厂函数，加到 PUBLIC 并单独评审 GitHub 工作流中的发布文件清单。当前发布清单为 WiFi-Check-V3 与 LC-Refresh-Setup-V3。增加功能时另存版本，保持已分发的固定提交地址可用。
 - `test_builder.py` 包含分支模拟器和回归测试。模拟器不操作手机，未覆盖 iOS 如何解释各字段或如何调度回调。
 
 ## 维护命令
@@ -61,3 +61,13 @@ python3 generator-v3/pipeline.py private --source "$PRIVATE_EXPORT" --out "$NEW_
 ## V3.2 入口与恢复逻辑
 
 已暂停作为默认入口的 full 使用 LC-Refresh-V3-2。较早版本的源代码和测试保留在 Git 历史中。设计上手动点击不传文本应进入 URL 调度分支，但真机提示输入文本，故已停用该默认路径。输入有值时，匹配文本动作分别识别完整的工作和恢复标记，条件只判断是否存在匹配结果。未知输入会提示并退出，不切换 VPN。不要把入口改成“没有值”，这会让没有输入的手动点击进入错误分支。V3.1 direct 仍可独立使用。
+
+## 无本机标识的安装候选版
+
+[下载 LC-Refresh-Setup-V3.shortcut](https://github.com/miketoryan/iOS-Shortcuts/raw/refs/heads/generator-v3/dist/v3/LC-Refresh-Setup-V3.shortcut)
+
+该文件从空工作流构建，生成器不读取任何私人样本。基础应用标识来自 [LiveContainer 的上游配置](https://github.com/LiveContainer/LiveContainer/blob/main/xcconfigs/Global.xcconfig)。不写入签名团队、应用标识的团队后缀、个人 VPN 实体或样本动作 UUID。工作流内部生成的 UUID 仅用于引用动作。
+
+按安装问询依次选择 LocalDevVPN 和 Shadowrocket。实际是否出现两个选择器及能否绑定自签版的 Refresh All Apps 尚需真机验证。导入后先检查编辑页，缺少动作或 VPN 时不要运行，保留原来的 V3.1 专用版。若运行中断，请检查代理。
+
+GitHub 链接分发签名文件。苹果的原生共享链接由快捷指令 App 的“拷贝 iCloud 链接”生成，两种入口不同。不得将已有个人标识的工作流作为公开链接发布。

@@ -49,6 +49,13 @@ def template(wf, name, intent_id):
     return a
 
 
+def unbound_refresh():
+    # Base ID from LiveContainer/LiveContainer xcconfigs/Global.xcconfig.
+    # No account-specific suffix or team. Resolution is an on-device test.
+    return action(LC+'.'+REFRESH, 'portable-refresh', AppIntentDescriptor={
+        'Name':'LiveContainer', 'BundleIdentifier':LC, 'AppIntentIdentifier':REFRESH})
+
+
 def check_intent(a):
     d = a[P][DESC]
     require(all(isinstance(d.get(k), str) and d[k].strip() for k in
@@ -209,8 +216,40 @@ def build(source, mode=DEFAULT_RECIPE, ask=False):
     return wf
 
 
+def public_setup():
+    """Build independently of exports. No source or user values accepted."""
+    wf = empty()
+    wf[A] = wifi_guard([
+        action(VPN,'select-local'),
+        action(WAIT,'settle',WFDelayTime=8),
+        unbound_refresh(),
+        action(VPN,'select-proxy'),
+        notify('direct-return','刷新动作已返回','已请求恢复 Shadowrocket，请核对连接和有效期。')
+    ],[notify('direct-missing','未开始续签','无法读取 Wi-Fi 名称，请检查连接及定位权限。未切换 VPN。')])
+    wf[Q] = [
+        dict(ActionIndex=2, Category='Parameter', ParameterKey='WFVPN',
+             Text='续签前使用哪个 VPN？请选择 LocalDevVPN。'),
+        dict(ActionIndex=5, Category='Parameter', ParameterKey='WFVPN',
+             Text='续签后恢复哪个 VPN？请选择 Shadowrocket。')]
+    validate(wf)
+    return wf
+
+
+def validate_setup(wf):
+    require(wf[A][4] == unbound_refresh(), 'Unbound refresh only')
+    require([q['ActionIndex'] for q in wf[Q]] == [2,5], 'Missing VPN setup')
+    require(all(set(wf[A][i][P]) == {'UUID'} for i in (2,5)), 'Bound VPN')
+    require(not wf.get('WFWorkflowHasShortcutInputVariables') and
+            'WFWorkflowNoInputBehavior' not in wf, 'Runtime input')
+    require(all(k not in canonical(wf) for k in (
+        b'TeamIdentifier',b'serverAddress',b'appDescriptor',b'<key>identifier</key>',
+        b'ExtensionInput', b'shortcuts://',b'AskEachTime')), 'Private or interactive field')
+
+
 def validate(wf):
     seen, groups, stack = set(), set(), []
+    if any(a.get(I)==LC+'.'+REFRESH for a in wf[A]):
+        validate_setup(wf)
     questions = wf.get(Q,[])
     slots = {q['ActionIndex'] for q in questions}
     require(len(slots)==len(questions), 'Duplicate import question')
@@ -224,7 +263,7 @@ def validate(wf):
         u = str(uuid.UUID(p['UUID']))
         require(u not in seen, 'Duplicate UUID')
         require(ident != STD+'runworkflow', 'No local helper allowed')
-        if DESC in p or not ident.startswith(STD):
+        if (DESC in p or not ident.startswith(STD)) and a != unbound_refresh():
             check_intent(a)
         if ident == MATCH:
             require(wf['WFWorkflowHasShortcutInputVariables'] and

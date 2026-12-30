@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 from builder import (A,I,P,Q,VPN,IF,WIFI,OPEN,STOP,WAIT,NOTE,STD,MATCH,NAME,INPUT,WORK,
                      RESTORE,LOCAL,PROXY,REFRESH,DESC,build,public_wifi,validate,
                      refresh,vpn,action,uid,validate_direct)
-from pipeline import synthetic,release
+from pipeline import synthetic,release,public_setup
 from archive import unpack,compare
 
 
@@ -206,6 +206,36 @@ class WorkflowTests(unittest.TestCase):
         with patch('archive.unpack',return_value=plistlib.dumps(changed)):
             with self.assertRaises(ValueError):
                 compare(self.w,b'test')
+
+    def test_setup_questions_only_at_import(self):
+        w = public_setup()
+        self.assertEqual([q['ActionIndex'] for q in w[Q]], [2,5])
+        self.assertNotIn(b'TeamIdentifier',plistlib.dumps(w))
+        self.assertNotIn(b'ExtensionInput',plistlib.dumps(w))
+        for q,t in zip(w[Q],(LOCAL,PROXY),strict=True):
+            self.assertIn(t,q['Text'])
+            self.assertEqual(set(w[A][q['ActionIndex']][P]),{'UUID'})
+            w[A][q['ActionIndex']][P]['WFVPN']={'title':t}
+        self.assertEqual(trace(w,None,True),[WIFI,LOCAL,WAIT,REFRESH,PROXY,NOTE])
+        self.assertEqual(trace(w,None,False),[WIFI,NOTE])
+
+    def test_setup_rejects_bound_parameters(self):
+        for k in ('TeamIdentifier','appDescriptor','identifier','serverAddress'):
+            w = public_setup()
+            w[k] = 'fake'
+            with self.assertRaises(ValueError):
+                validate(w)
+        w = public_setup()
+        w[A][2] = vpn(self.s,LOCAL)
+        with self.assertRaises(ValueError):
+            validate(w)
+
+    def test_private_workflow_cannot_publish_as_setup(self):
+        with patch('archive.unpack',return_value=plistlib.dumps(build(self.s,ask=True))):
+            with self.assertRaises(ValueError):
+                release('LC-Refresh-Setup-V3',b'data',None)
+        with self.assertRaises(ValueError):
+            refresh(public_setup())
 
     def test_public_boundary(self):
         with self.assertRaises(ValueError):
