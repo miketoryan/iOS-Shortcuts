@@ -16,7 +16,8 @@ VPN, IF, WIFI, OPEN, STOP, WAIT, NOTE = [
 LC = 'com.kdt.livecontainer'
 REFRESH = 'RefreshAllIntent'
 LOCAL, PROXY = 'LocalDevVPN', 'Shadowrocket'
-NAME = 'LC-Refresh-V3'
+NAME = 'LC-Refresh-V3-2'
+MATCH = STD+'text.match'
 WORK, RESTORE = 'v3-refresh', 'v3-restore'
 INPUT = {'Type': 'ExtensionInput', 'VariableName': 'Shortcut Input'}
 
@@ -85,16 +86,14 @@ def notify(label, title, body):
                   WFNotificationActionBody=body, WFNotificationActionSound=True)
 
 
-def branch(label, variable, yes, no=(), equals=None):
+def branch(label, variable, yes, no=()):
     group = uid('group:'+label)
     def marker(mode, **params):
         return action(IF, label+str(mode), GroupingIdentifier=group,
                       WFControlFlowMode=mode, **params)
-    cond = dict(WFCondition=100 if equals is None else 4, WFInput={
+    cond = dict(WFCondition=100, WFInput={
         'Type': 'Variable', 'Variable': {'WFSerializationType': 'WFTextTokenAttachment',
                                         'Value': variable}})
-    if equals is not None:
-        cond['WFConditionalActionString'] = equals
     return [marker(0, **cond), *yes, *([marker(1), *no] if no else []), marker(2)]
 
 
@@ -110,6 +109,15 @@ def public_wifi():
                        [notify('missing','无法读取 Wi-Fi 名称','请检查连接及快捷指令的定位权限。')])
     validate(wf)
     return wf
+
+
+def match_input(token):
+    require(token in (WORK, RESTORE), 'Not a supported route')
+    a = action(MATCH, 'match:'+token, WFMatchTextPattern='^'+token+'$',
+               WFMatchTextCaseSensitive=True,
+               WFInput={'WFSerializationType':'WFTextTokenString',
+                        'Value':{'string':chr(0xfffc),'attachmentsByRange':{'{0, 1}':INPUT}}})
+    return a, {'Type':'ActionOutput', 'OutputUUID':a[P]['UUID'], 'OutputName':'Matches'}
 
 
 def callback():
@@ -148,17 +156,23 @@ def build(source, mode='full', ask=False):
             wf['WFWorkflowInputContentItemClasses'] = ['WFStringContentItem']
             # A missing/renamed target fails before any VPN change. The worker and
             # the restoration callback live in this same shortcut, with no helper.
-            dispatch = [action(OPEN,'dispatch', WFInput=callback(), **{'Show-WFInput':True}),
-                        action(STOP,'dispatched')]
+            dispatch = [action(OPEN,'dispatch',WFInput=callback(),**{'Show-WFInput':True})]
             fail = [notify('missing','未开始续签','无法读取 Wi-Fi 名称，请检查连接和定位权限。未切换 VPN。'),
                     action(STOP,'offline')]
-            wf[A] = [
-                *branch('worker',INPUT,wifi_guard(work,fail),
-                        branch('recovery',INPUT,[action(STD+'nothing','recover')],dispatch,RESTORE),WORK),
-                proxy,
-                *branch('status',INPUT,
-                        [notify('returned','刷新动作已返回','已请求恢复 Shadowrocket。请核对连接、My Apps 和描述文件有效期。')],
-                        [notify('failed','流程报错或被取消','续签未确认。已请求恢复 Shadowrocket，请核对连接。')],WORK)]
+            # iOS showed a red equality operator on ExtensionInput. Use only
+            # presence tests and match the two route tokens on nonempty input.
+            worker, run_match = match_input(WORK)
+            recovery, restore_match = match_input(RESTORE)
+            reject = [notify('invalid','未执行续签','无法识别输入，未切换 VPN。'),action(STOP,'invalid-stop')]
+            check_restore = [recovery,*branch('restore',restore_match,
+                             [action(STD+'nothing','recover')],reject)]
+            routed = [worker,
+                      *branch('worker',run_match,wifi_guard(work,fail),check_restore),
+                      proxy,
+                      *branch('status',run_match,
+                              [notify('returned','刷新动作已返回','已请求恢复 Shadowrocket。请核对连接、My Apps 和描述文件有效期。')],
+                              [notify('failed','流程报错或被取消','续签未确认。已请求恢复 Shadowrocket，请核对连接。')])]
+            wf[A] = branch('entry',INPUT,routed,dispatch)
         if ask:
             indices = [i for i,a in enumerate(wf[A]) if a[I] == VPN]
             wf[Q] = [dict(ActionIndex=i, Category='Parameter', ParameterKey='WFVPN',
@@ -184,9 +198,14 @@ def validate(wf):
         require(ident != STD+'runworkflow', 'No local helper allowed')
         if DESC in p or not ident.startswith(STD):
             check_intent(a)
+        if ident == MATCH:
+            require(wf['WFWorkflowHasShortcutInputVariables'] and
+                    any(a == match_input(t)[0] for t in (WORK, RESTORE)), 'Invalid route matcher')
         if ident == IF:
             g, m = p['GroupingIdentifier'],p['WFControlFlowMode']
             if m == 0:
+                require(p.get('WFCondition') == 100 and 'WFConditionalActionString' not in p,
+                        'Only presence conditions are supported')
                 require(g not in groups, 'Group reused')
                 groups.add(g)
                 stack.append((g,0))

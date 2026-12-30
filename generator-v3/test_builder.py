@@ -1,9 +1,10 @@
 import copy
+import re
 import plistlib
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
-from builder import (A,I,P,Q,VPN,IF,WIFI,OPEN,STOP,WAIT,NOTE,STD,NAME,INPUT,WORK,
+from builder import (A,I,P,Q,VPN,IF,WIFI,OPEN,STOP,WAIT,NOTE,STD,MATCH,NAME,INPUT,WORK,
                      RESTORE,LOCAL,PROXY,REFRESH,DESC,build,public_wifi,validate,
                      refresh,vpn,action,uid)
 from pipeline import synthetic,release
@@ -13,12 +14,16 @@ from archive import unpack,compare
 def trace(wf, value, online):
     # Interpret only the branch/exit subset. No device calls.
     active, frames, events = True, [], []
+    outputs = {}
     for a in wf[A]:
         p = a[P]
         if a[I] == IF:
             mode = p['WFControlFlowMode']
             if mode == 0:
-                flag = online if p['WFCondition']==100 else p['WFConditionalActionString']==value
+                v = p['WFInput']['Variable']['Value']
+                flag = False
+                if active:
+                    flag = bool(value) if v==INPUT else outputs[v['OutputUUID']]
                 frames.append((active,flag))
                 active = active and flag
             elif mode == 1:
@@ -27,6 +32,14 @@ def trace(wf, value, online):
             else:
                 active = frames.pop()[0]
         elif active:
+            if a[I]==MATCH:
+                token = p['WFInput']['Value']['attachmentsByRange']['{0, 1}']
+                if token != INPUT:
+                    raise ValueError('Mismatched token source')
+                outputs[p['UUID']] = bool(re.search(p['WFMatchTextPattern'],value or ''))
+                continue
+            if a[I]==WIFI:
+                outputs[p['UUID']] = online
             if a[I]==STOP:
                 break
             if a[I]==VPN:
@@ -70,6 +83,26 @@ class WorkflowTests(unittest.TestCase):
         for t in (LOCAL,PROXY):
             self.assertEqual(vpn(w,t),vpn(self.s,t))
         self.assertEqual(len(build(self.s,'direct',ask=True)[Q]),2)
+
+    def test_no_unbound_equality(self):
+        starts = [a[P] for a in self.w[A] if a[I]==IF and a[P]['WFControlFlowMode']==0]
+        self.assertTrue(all(p['WFCondition']==100 for p in starts))
+        self.assertNotIn(b'WFConditionalActionString',plistlib.dumps(self.w))
+        starts[0]['WFCondition']=4
+        starts[0]['WFConditionalActionString']=WORK
+        with self.assertRaises(ValueError):
+            validate(self.w)
+
+    def test_reject_unexpected_input(self):
+        for t in ('v3-restore-other', '1', 'other-v3-refresh', 'V3-REFRESH'):
+            self.assertEqual(trace(self.w,t,True),[NOTE])
+        self.assertEqual(trace(self.w,'',False),[OPEN])
+
+    def test_route_token_validation(self):
+        a = next(a for a in self.w[A] if a[I]==MATCH)
+        a[P]['WFMatchTextPattern']='.*'
+        with self.assertRaises(ValueError):
+            validate(self.w)
 
     def test_offline(self):
         self.assertEqual(trace(self.w,WORK,False),[WIFI,NOTE])

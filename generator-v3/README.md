@@ -44,7 +44,7 @@ python3 generator-v3/pipeline.py private --source "$PRIVATE_EXPORT" --out "$NEW_
 
 ## 手机上的运行逻辑
 
-导入 full 时保留名称 LC-Refresh-V3，避免出现同名副本。正常点击会用 Shortcuts 自身的 URL 调用同一个文件，其中 x-error 和 x-cancel 指向同一文件的恢复分支。没有本地辅助快捷指令。初次调用或切换 VPN 可能需要系统授权。
+导入 full 时保留名称 LC-Refresh-V3-2，避免出现同名副本。正常点击会用 Shortcuts 自身的 URL 调用同一个文件，其中 x-error 和 x-cancel 指向同一文件的恢复分支。没有本地辅助快捷指令。初次调用或切换 VPN 可能需要系统授权。
 
 1. 读取 Wi-Fi 名称。无法读取则提示并退出，定位权限不足也可能触发此分支。
 2. 连接 LocalDevVPN。等待 8 秒只给隧道建立留时间。
@@ -55,3 +55,7 @@ python3 generator-v3/pipeline.py private --source "$PRIVATE_EXPORT" --out "$NEW_
 ## V3.1 直接运行对照
 
 使用 `--recipe direct` 构建 LC-Refresh-V3-1。该版没有快捷指令输入和自调用，也没有错误回调。适用于检查 V3 的参数提示是否与入口逻辑相关。若刷新抛出错误而中断，请手动恢复 Shadowrocket。正常返回路径会请求连接原配置。
+
+## V3.2 入口与恢复逻辑
+
+当前 full 使用 LC-Refresh-V3-2。较早版本的源代码和测试保留在 Git 历史中。手动点击不传文本，进入 URL 调度分支。输入有值时，匹配文本动作分别识别完整的工作和恢复标记，条件只判断是否存在匹配结果。未知输入会提示并退出，不切换 VPN。不要把入口改成“没有值”，这会让没有输入的手动点击进入错误分支。V3.1 direct 仍可独立使用。
