@@ -1,0 +1,36 @@
+name: Native Bridge V2 candidate
+on:
+  push:
+    branches: [native-bridge-v2]
+    paths:
+      - 'native-bridge-v2/**'
+      - '.github/workflows/native-bridge-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    if: github.ref == 'refs/heads/native-bridge-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test candidate
+        run: python3 -m unittest discover -s native-bridge-v2 -v
+      - name: Build sanitized public template
+        run: python3 native-bridge-v2/build.py --output build/LC-Refresh-V2.unsigned.shortcut
+      - name: Sign candidate via existing repository signer
+        run: python3 sign_hubsign.py --input build/LC-Refresh-V2.unsigned.shortcut --output build/LC-Refresh-V2.shortcut --name LC-Refresh-V2
+      - name: Publish signed candidate only to development branch
+        run: |
+          set -euo pipefail
+          test "$(head -c4 build/LC-Refresh-V2.shortcut)" = AEA1
+          mkdir -p dist
+          cp build/LC-Refresh-V2.shortcut dist/LC-Refresh-V2.shortcut
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add dist/LC-Refresh-V2.shortcut
+          if ! git diff --cached --quiet; then
+            git commit -m 'Publish signed V2 candidate (device verification pending) [skip ci]'
+            git push origin HEAD:native-bridge-v2
+          fi
