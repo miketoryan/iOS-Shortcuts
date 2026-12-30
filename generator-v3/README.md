@@ -51,3 +51,7 @@ python3 generator-v3/pipeline.py private --source "$PRIVATE_EXPORT" --out "$NEW_
 3. 调用导出样本的 Refresh All Apps。不会逐个启动容器内应用，刷新范围由 SideStore 管理，可能包含其他已侧载项目。
 4. 动作返回后，直接请求连接原来的 Shadowrocket 配置，提示核对有效期和连接。无测速、改节点、定时、持久化或自动化。
 5. 若 iOS 交付错误或取消回调，则尝试连接 Shadowrocket 并提示失败或取消。如果系统终止进程、回调未送达或 VPN 操作失败，请手动重新连接 Shadowrocket。没有验证实际隧道状态的接口，不能保证恢复。
+
+## V3.1 直接运行对照
+
+使用 `--recipe direct` 构建 LC-Refresh-V3-1。该版没有快捷指令输入和自调用，也没有错误回调。适用于检查 V3 的参数提示是否与入口逻辑相关。若刷新抛出错误而中断，请手动恢复 Shadowrocket。正常返回路径会请求连接原配置。

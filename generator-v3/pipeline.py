@@ -12,7 +12,7 @@ from builder import (A, I, P, Q, NAME, VPN, LOCAL, PROXY, LC, REFRESH,
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PUBLIC = {'WiFi-Check-V3': public_wifi}
-PRIVATE = {'B':'LC-V3-B','C':'LC-V3-C','D':'LC-V3-D','full':NAME}
+PRIVATE = {'B':'LC-V3-B','C':'LC-V3-C','D':'LC-V3-D','full':NAME,'direct':'LC-Refresh-V3-1'}
 
 
 def synthetic():

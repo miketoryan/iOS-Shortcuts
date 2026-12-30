@@ -127,12 +127,22 @@ def build(source, mode='full', ask=False):
     elif mode == 'C':
         wf[A] = [r]
     else:
-        require(mode in ('D', 'full'), 'Unknown recipe')
+        require(mode in ('D', 'direct', 'full'), 'Unknown recipe')
         local, proxy = [vpn(source,t) for t in (LOCAL, PROXY)] if not ask else [
             action(VPN, t) for t in (LOCAL, PROXY)]
         work = [local, action(WAIT,'settle',WFDelayTime=8), r]
         if mode == 'D':
             wf[A] = [*work, proxy]
+        elif mode == 'direct':
+            # Keep the native refresh and both VPN actions. No input variable,
+            # URL handling, callbacks or recursion in the diagnostic variant.
+            wf['WFWorkflowHasShortcutInputVariables'] = False
+            wf[A] = wifi_guard([
+                *work, proxy,
+                notify('direct-return','刷新动作已返回',
+                       '已请求恢复 Shadowrocket，请核对连接和有效期。')
+            ],[notify('direct-missing','未开始续签',
+                      '无法读取 Wi-Fi 名称，请检查连接及定位权限。未切换 VPN。')])
         else:
             wf['WFWorkflowHasShortcutInputVariables'] = True
             wf['WFWorkflowInputContentItemClasses'] = ['WFStringContentItem']

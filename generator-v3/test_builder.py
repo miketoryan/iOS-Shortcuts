@@ -55,6 +55,22 @@ class WorkflowTests(unittest.TestCase):
         for t in (LOCAL,PROXY):
             self.assertEqual(vpn(self.w,t),vpn(self.s,t))
 
+    def test_direct_entry_no_input_or_callback(self):
+        w = build(self.s,'direct')
+        self.assertFalse(w['WFWorkflowHasShortcutInputVariables'])
+        self.assertNotIn(b'ExtensionInput',plistlib.dumps(w))
+        self.assertNotIn(b'shortcuts://',plistlib.dumps(w))
+        self.assertEqual(w[Q],[])
+        self.assertEqual(trace(w,None,True),[WIFI,LOCAL,WAIT,REFRESH,PROXY,NOTE])
+        self.assertEqual(trace(w,None,False),[WIFI,NOTE])
+
+    def test_direct_preserves_registered_actions(self):
+        w = build(self.s,'direct')
+        self.assertEqual(refresh(w),refresh(self.s))
+        for t in (LOCAL,PROXY):
+            self.assertEqual(vpn(w,t),vpn(self.s,t))
+        self.assertEqual(len(build(self.s,'direct',ask=True)[Q]),2)
+
     def test_offline(self):
         self.assertEqual(trace(self.w,WORK,False),[WIFI,NOTE])
 

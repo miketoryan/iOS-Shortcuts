@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: shortcuts-v3-${{ github.ref }}
+  group: shortcuts-v3-publish-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
@@ -47,7 +47,7 @@ jobs:
           cmp "$file" "$RUNNER_TEMP/download.shortcut"
           echo "Verified public download $url" >> "$GITHUB_STEP_SUMMARY"
   apple-control:
-    if: github.ref == 'refs/heads/generator-v3'
+    if: github.ref == 'refs/heads/generator-v3' && github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 6
     steps:
