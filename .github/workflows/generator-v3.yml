@@ -1,0 +1,63 @@
+name: Shortcuts V3 public build
+on:
+  push:
+    branches: [generator-v3]
+    paths: ['generator-v3/**', '.github/workflows/generator-v3.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: shortcuts-v3-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/generator-v3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install -r generator-v3/requirements.txt
+      - name: Regression tests
+        run: python3 -m unittest discover -s generator-v3 -v
+      - name: Round trip synthetic App Intent without publishing
+        run: python3 generator-v3/pipeline.py probe
+      - name: Sign and compare public recipes
+        run: |
+          python3 generator-v3/pipeline.py public --out dist/v3
+          python3 generator-v3/pipeline.py check --out dist/v3
+      - name: Publish only the reviewed public file to generator-v3
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=dist/v3/WiFi-Check-V3.shortcut
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$file"
+          if ! git diff --cached --quiet; then
+            git commit -m 'Publish verified V3 Wi-Fi diagnostic [skip ci]' -- "$file"
+            git push origin HEAD:generator-v3
+          fi
+          url="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$(git rev-parse HEAD)/$file"
+          curl --retry 5 --retry-all-errors -fsSL "$url" -o "$RUNNER_TEMP/download.shortcut"
+          cmp "$file" "$RUNNER_TEMP/download.shortcut"
+          echo "Verified public download $url" >> "$GITHUB_STEP_SUMMARY"
+  apple-control:
+    if: github.ref == 'refs/heads/generator-v3'
+    runs-on: macos-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install -r generator-v3/requirements.txt
+      - name: Apple CLI control on synthetic data only
+        continue-on-error: true
+        run: python3 generator-v3/pipeline.py probe --native

@@ -1,0 +1,201 @@
+"""Small typed-by-convention workflow library and single-file refresh recipe."""
+import copy
+import plistlib
+import uuid
+from urllib.parse import urlencode
+from archive import require, canonical
+
+A = 'WFWorkflowActions'
+I = 'WFWorkflowActionIdentifier'
+P = 'WFWorkflowActionParameters'
+Q = 'WFWorkflowImportQuestions'
+DESC = 'AppIntentDescriptor'
+STD = 'is.workflow.actions.'
+VPN, IF, WIFI, OPEN, STOP, WAIT, NOTE = [
+    STD+s for s in ('vpn.set', 'conditional', 'getwifi', 'openurl', 'exit', 'delay', 'notification')]
+LC = 'com.kdt.livecontainer'
+REFRESH = 'RefreshAllIntent'
+LOCAL, PROXY = 'LocalDevVPN', 'Shadowrocket'
+NAME = 'LC-Refresh-V3'
+WORK, RESTORE = 'v3-refresh', 'v3-restore'
+INPUT = {'Type': 'ExtensionInput', 'VariableName': 'Shortcut Input'}
+
+
+def uid(label):
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, 'shortcuts:v3:'+label)).upper()
+
+
+def action(identifier, label, **params):
+    return {I: identifier, P: {'UUID': uid(label), **params}}
+
+
+def intent(bundle, team, name, intent_id, **params):
+    descriptor = dict(BundleIdentifier=bundle, TeamIdentifier=team,
+                      Name=name, AppIntentIdentifier=intent_id)
+    return action(bundle+'.'+intent_id, name+intent_id, **{DESC: descriptor}, **params)
+
+
+def one(actions, predicate):
+    found = [a for a in actions if predicate(a)]
+    require(len(found) == 1, 'Missing or ambiguous template')
+    return copy.deepcopy(found[0])
+
+
+def template(wf, name, intent_id):
+    a = one(wf[A], lambda x: x[P].get(DESC, {}).get('Name') == name and
+            x[P][DESC].get('AppIntentIdentifier') == intent_id)
+    check_intent(a)
+    return a
+
+
+def check_intent(a):
+    d = a[P][DESC]
+    require(all(isinstance(d.get(k), str) and d[k].strip() for k in
+                ('Name','TeamIdentifier','AppIntentIdentifier','BundleIdentifier')),
+            'Incomplete intent')
+    require(a[I] == d['BundleIdentifier']+'.'+d['AppIntentIdentifier'], 'Intent mismatch')
+
+
+def refresh(wf):
+    a = template(wf, 'LiveContainer', REFRESH)
+    d = a[P][DESC]
+    require(d['BundleIdentifier'] == LC+'.'+d['TeamIdentifier'], 'Unexpected LC registration')
+    require(set(a[P]) == {DESC, 'UUID'}, 'Unreviewed refresh parameters')
+    return a
+
+
+def vpn(wf, title):
+    a = one(wf[A], lambda x: x[I] == VPN and x[P].get('WFVPN', {}).get('title') == title)
+    require(set(a[P]) == {'UUID', 'WFVPN'}, 'Unreviewed VPN options')
+    uuid.UUID(a[P]['WFVPN']['identifier'])
+    return a
+
+
+def empty():
+    return {'WFWorkflowMinimumClientVersion': 900, 'WFWorkflowMinimumClientVersionString': '900',
+            'WFWorkflowClientVersion': '5114.0.8.3', 'WFWorkflowTypes': ['WFWorkflowTypeShowInSearch'],
+            'WFWorkflowIcon': {'WFWorkflowIconStartColor': -2873601, 'WFWorkflowIconGlyphNumber': 61440},
+            'WFWorkflowInputContentItemClasses': [], 'WFWorkflowOutputContentItemClasses': [],
+            'WFQuickActionSurfaces': [], 'WFWorkflowHasOutputFallback': False,
+            'WFWorkflowHasShortcutInputVariables': False, A: [], Q: []}
+
+
+def notify(label, title, body):
+    return action(NOTE, label, WFNotificationActionTitle=title,
+                  WFNotificationActionBody=body, WFNotificationActionSound=True)
+
+
+def branch(label, variable, yes, no=(), equals=None):
+    group = uid('group:'+label)
+    def marker(mode, **params):
+        return action(IF, label+str(mode), GroupingIdentifier=group,
+                      WFControlFlowMode=mode, **params)
+    cond = dict(WFCondition=100 if equals is None else 4, WFInput={
+        'Type': 'Variable', 'Variable': {'WFSerializationType': 'WFTextTokenAttachment',
+                                        'Value': variable}})
+    if equals is not None:
+        cond['WFConditionalActionString'] = equals
+    return [marker(0, **cond), *yes, *([marker(1), *no] if no else []), marker(2)]
+
+
+def wifi_guard(ok, fail):
+    get = action(WIFI, 'wifi', WFNetworkDetailsNetwork='Wi-Fi', WFWiFiDetail='Network Name')
+    return [get, *branch('network', {'Type':'ActionOutput', 'OutputUUID':get[P]['UUID'],
+                        'OutputName':'Network Details'}, ok, fail)]
+
+
+def public_wifi():
+    wf = empty()
+    wf[A] = wifi_guard([notify('ok','已读取 Wi-Fi 名称','本次检查未更改 VPN。')],
+                       [notify('missing','无法读取 Wi-Fi 名称','请检查连接及快捷指令的定位权限。')])
+    validate(wf)
+    return wf
+
+
+def callback():
+    error = 'shortcuts://run-shortcut?'+urlencode(dict(name=NAME, input='text', text=RESTORE))
+    return 'shortcuts://x-callback-url/run-shortcut?'+urlencode(
+        {'name':NAME, 'input':'text', 'text':WORK, 'x-error':error, 'x-cancel':error})
+
+
+def build(source, mode='full', ask=False):
+    wf = copy.deepcopy(source)
+    require(not wf.get(Q), 'Review existing import questions before rearranging actions')
+    r = refresh(source)
+    if mode == 'B':
+        require(not ask, 'B preserves the original')
+    elif mode == 'C':
+        wf[A] = [r]
+    else:
+        require(mode in ('D', 'full'), 'Unknown recipe')
+        local, proxy = [vpn(source,t) for t in (LOCAL, PROXY)] if not ask else [
+            action(VPN, t) for t in (LOCAL, PROXY)]
+        work = [local, action(WAIT,'settle',WFDelayTime=8), r]
+        if mode == 'D':
+            wf[A] = [*work, proxy]
+        else:
+            wf['WFWorkflowHasShortcutInputVariables'] = True
+            wf['WFWorkflowInputContentItemClasses'] = ['WFStringContentItem']
+            # A missing/renamed target fails before any VPN change. The worker and
+            # the restoration callback live in this same shortcut, with no helper.
+            dispatch = [action(OPEN,'dispatch', WFInput=callback(), **{'Show-WFInput':True}),
+                        action(STOP,'dispatched')]
+            fail = [notify('missing','未开始续签','无法读取 Wi-Fi 名称，请检查连接和定位权限。未切换 VPN。'),
+                    action(STOP,'offline')]
+            wf[A] = [
+                *branch('worker',INPUT,wifi_guard(work,fail),
+                        branch('recovery',INPUT,[action(STD+'nothing','recover')],dispatch,RESTORE),WORK),
+                proxy,
+                *branch('status',INPUT,
+                        [notify('returned','刷新动作已返回','已请求恢复 Shadowrocket。请核对连接、My Apps 和描述文件有效期。')],
+                        [notify('failed','流程报错或被取消','续签未确认。已请求恢复 Shadowrocket，请核对连接。')],WORK)]
+        if ask:
+            indices = [i for i,a in enumerate(wf[A]) if a[I] == VPN]
+            wf[Q] = [dict(ActionIndex=i, Category='Parameter', ParameterKey='WFVPN',
+                          Text='请选择本机的 '+t) for i,t in zip(indices,(LOCAL,PROXY),strict=True)]
+    validate(wf)
+    return wf
+
+
+def validate(wf):
+    seen, groups, stack = set(), set(), []
+    questions = wf.get(Q,[])
+    slots = {q['ActionIndex'] for q in questions}
+    require(len(slots)==len(questions), 'Duplicate import question')
+    for q in questions:
+        i = q['ActionIndex']
+        require(0 <= i < len(wf[A]) and wf[A][i][I] == VPN and q['ParameterKey']=='WFVPN'
+                and q['Category']=='Parameter', 'Bad question target')
+    for i,a in enumerate(wf[A]):
+        p = a[P]
+        ident = a[I]
+        u = str(uuid.UUID(p['UUID']))
+        require(u not in seen, 'Duplicate UUID')
+        require(ident != STD+'runworkflow', 'No local helper allowed')
+        if DESC in p or not ident.startswith(STD):
+            check_intent(a)
+        if ident == IF:
+            g, m = p['GroupingIdentifier'],p['WFControlFlowMode']
+            if m == 0:
+                require(g not in groups, 'Group reused')
+                groups.add(g)
+                stack.append((g,0))
+                v = p['WFInput']['Variable']['Value']
+                require((v == INPUT and wf['WFWorkflowHasShortcutInputVariables']) or
+                        (v['Type']=='ActionOutput' and str(uuid.UUID(v['OutputUUID'])) in seen),
+                        'Dangling input')
+            else:
+                require(stack and stack[-1][0]==g and stack[-1][1]<m<=2, 'Invalid flow')
+                stack.pop()
+                if m == 1:
+                    stack.append((g,1))
+        if ident == VPN:
+            require((i in slots) == ('WFVPN' not in p), 'Ambiguous VPN binding')
+            if i not in slots:
+                uuid.UUID(p['WFVPN']['identifier'])
+        if ident == OPEN:
+            require(p['WFInput']==callback(), 'Unexpected external URL')
+        seen.add(u)
+    require(seen and not stack, 'Empty workflow or open condition')
+    for fmt in (plistlib.FMT_BINARY,plistlib.FMT_XML):
+        require(canonical(plistlib.loads(plistlib.dumps(wf,fmt=fmt)))==canonical(wf),'Roundtrip failed')
