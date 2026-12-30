@@ -8,7 +8,7 @@ import sys
 import tempfile
 from archive import decode, compare, require
 from builder import (A, I, P, Q, NAME, VPN, LOCAL, PROXY, LC, REFRESH,
-                     build, empty, action, intent, uid, public_wifi, validate)
+                     DEFAULT_RECIPE, build, empty, action, intent, uid, public_wifi, validate)
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PUBLIC = {'WiFi-Check-V3': public_wifi}
@@ -54,7 +54,7 @@ def main():
     parser.add_argument('target',choices=['public','probe','private','check'])
     parser.add_argument('--source',type=pathlib.Path)
     parser.add_argument('--out',type=pathlib.Path)
-    parser.add_argument('--recipe',choices=PRIVATE,default='full')
+    parser.add_argument('--recipe',choices=PRIVATE,default=DEFAULT_RECIPE)
     parser.add_argument('--ask-vpn',action='store_true')
     parser.add_argument('--native',action='store_true')
     parser.add_argument('--authorized',action='store_true')

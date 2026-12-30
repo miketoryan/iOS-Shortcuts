@@ -126,7 +126,32 @@ def callback():
         {'name':NAME, 'input':'text', 'text':WORK, 'x-error':error, 'x-cancel':error})
 
 
-def build(source, mode='full', ask=False):
+DEFAULT_RECIPE = 'direct'
+
+
+def validate_direct(wf):
+    # Manual starts may not depend on ExtensionInput, URL dispatch or
+    # interactive text parameters, even when inherited from a template.
+    require(wf.get('WFWorkflowHasShortcutInputVariables') is False and
+            'WFWorkflowNoInputBehavior' not in wf, 'Direct entry must not request input')
+    expected = [WIFI,IF,VPN,WAIT,None,VPN,NOTE,IF,NOTE,IF]
+    require([a[I] if DESC not in a[P] else None for a in wf[A]] == expected,
+            'Unexpected action in direct workflow')
+    refresh(wf)
+    def check(value):
+        if isinstance(value, dict):
+            for child in value.values():
+                check(child)
+        elif isinstance(value, list):
+            for child in value:
+                check(child)
+        elif isinstance(value, str):
+            require(value not in ('ExtensionInput','Ask','AskEachTime') and
+                    'shortcuts://' not in value.lower(), 'Interactive parameter')
+    check(wf[A])
+
+
+def build(source, mode=DEFAULT_RECIPE, ask=False):
     wf = copy.deepcopy(source)
     require(not wf.get(Q), 'Review existing import questions before rearranging actions')
     r = refresh(source)
@@ -144,6 +169,7 @@ def build(source, mode='full', ask=False):
         elif mode == 'direct':
             # Keep the native refresh and both VPN actions. No input variable,
             # URL handling, callbacks or recursion in the diagnostic variant.
+            wf.pop('WFWorkflowNoInputBehavior', None)
             wf['WFWorkflowHasShortcutInputVariables'] = False
             wf[A] = wifi_guard([
                 *work, proxy,
@@ -178,6 +204,8 @@ def build(source, mode='full', ask=False):
             wf[Q] = [dict(ActionIndex=i, Category='Parameter', ParameterKey='WFVPN',
                           Text='请选择本机的 '+t) for i,t in zip(indices,(LOCAL,PROXY),strict=True)]
     validate(wf)
+    if mode == 'direct':
+        validate_direct(wf)
     return wf
 
 

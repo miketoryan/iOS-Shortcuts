@@ -6,7 +6,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 from builder import (A,I,P,Q,VPN,IF,WIFI,OPEN,STOP,WAIT,NOTE,STD,MATCH,NAME,INPUT,WORK,
                      RESTORE,LOCAL,PROXY,REFRESH,DESC,build,public_wifi,validate,
-                     refresh,vpn,action,uid)
+                     refresh,vpn,action,uid,validate_direct)
 from pipeline import synthetic,release
 from archive import unpack,compare
 
@@ -54,7 +54,7 @@ def trace(wf, value, online):
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
         self.s = synthetic()
-        self.w = build(self.s)
+        self.w = build(self.s,'full')
 
     def test_controls(self):
         self.assertEqual(build(self.s,'B'),self.s)
@@ -67,6 +67,31 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(refresh(self.w),refresh(self.s))
         for t in (LOCAL,PROXY):
             self.assertEqual(vpn(self.w,t),vpn(self.s,t))
+
+    def test_default_is_manual(self):
+        w = build(self.s)
+        self.assertEqual(w,build(self.s,'direct'))
+        self.assertEqual(w[A][0][I],WIFI)
+        self.assertEqual(w[Q],[])
+        self.assertEqual(trace(w,None,True),[WIFI,LOCAL,WAIT,REFRESH,PROXY,NOTE])
+        with self.assertRaises(ValueError):
+            validate_direct(self.w)
+
+    def test_no_inherited_input_dialog(self):
+        self.s['WFWorkflowNoInputBehavior'] = {
+            'Name':'WFWorkflowNoInputBehaviorAskForInput',
+            'Parameters':{'ItemClass':'WFStringContentItem'}}
+        self.s['WFWorkflowHasShortcutInputVariables'] = True
+        w=build(self.s)
+        self.assertNotIn('WFWorkflowNoInputBehavior',w)
+        self.assertFalse(w['WFWorkflowHasShortcutInputVariables'])
+
+    def test_disallow_hidden_prompts(self):
+        for param in ('Ask','AskEachTime','ExtensionInput'):
+            w = build(self.s)
+            w[A][3][P]['WFDelayTime']={'Value':{'Type':param}}
+            with self.assertRaises(ValueError):
+                validate_direct(w)
 
     def test_direct_entry_no_input_or_callback(self):
         w = build(self.s,'direct')

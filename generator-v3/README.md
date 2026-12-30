@@ -34,17 +34,19 @@ V3 直接编译 plist，沿用根目录 sign_hubsign.py。原有 Cherri 流程�
 仅在明确获准后，先检查原始工作流的全部字段。只使用经过审核的专用样本，移除与功能无关的内容。输入和输出目录都应在仓库外。原始 AEA1 证书链不进入重签请求。HubSign 收到工作流中的全部参数，包括自签团队、应用标识与所选 VPN 的描述字段。原生签名也会把工作流发送给 Apple 验证。
 
 ```bash
-python3 generator-v3/pipeline.py private --source "$PRIVATE_EXPORT" --out "$NEW_PRIVATE_DIR" --recipe full --authorized
+python3 generator-v3/pipeline.py private --source "$PRIVATE_EXPORT" --out "$NEW_PRIVATE_DIR" --recipe direct --authorized
 ```
 
 - 默认使用 HubSign。macOS 可加 `--native` 调用 shortcuts sign。源样本只能包含已审核的动作，尤其 B 对照会保留全部动作。
-- B 原样重签，C 仅刷新，D 切换 VPN、等待、刷新、恢复。full 为带 Wi-Fi 和回调的候选。D 没有错误恢复，勿用作日常版本。
+- B 原样重签，C 仅刷新，D 切换 VPN、等待、刷新、恢复。direct 是默认的无输入候选。full 保留作回归对照，真机出现文本弹窗。D 没有错误恢复，勿用作日常版本。
 - D 和 full 可加 `--ask-vpn` 移除两份 VPN 实体，按动作索引构造两条导入问询。仍会包含 LiveContainer 注册标识，只能私下交付。VPN 字段能否在目标设备通过问询绑定尚待真机验证。
 - 禁止把私人文件作为 GitHub Actions 构件上传。构建器不覆盖已存在的私人文件。重新签名请使用新目录。
 
 ## 手机上的运行逻辑
 
-导入 full 时保留名称 LC-Refresh-V3-2，避免出现同名副本。正常点击会用 Shortcuts 自身的 URL 调用同一个文件，其中 x-error 和 x-cancel 指向同一文件的恢复分支。没有本地辅助快捷指令。初次调用或切换 VPN 可能需要系统授权。
+默认使用 LC-Refresh-V3-1。直接读取 Wi-Fi，不使用快捷指令输入或内部 URL，运行步骤为下方第 1 至 4 步。若中途报错，请手动重连 Shadowrocket。第 5 步只适用于实验分支。
+
+仅供回归的 full 版本保留名称 LC-Refresh-V3-2，避免出现同名副本。正常点击会用 Shortcuts 自身的 URL 调用同一个文件，其中 x-error 和 x-cancel 指向同一文件的恢复分支。没有本地辅助快捷指令。初次调用或切换 VPN 可能需要系统授权。
 
 1. 读取 Wi-Fi 名称。无法读取则提示并退出，定位权限不足也可能触发此分支。
 2. 连接 LocalDevVPN。等待 8 秒只给隧道建立留时间。
@@ -58,4 +60,4 @@ python3 generator-v3/pipeline.py private --source "$PRIVATE_EXPORT" --out "$NEW_
 
 ## V3.2 入口与恢复逻辑
 
-当前 full 使用 LC-Refresh-V3-2。较早版本的源代码和测试保留在 Git 历史中。手动点击不传文本，进入 URL 调度分支。输入有值时，匹配文本动作分别识别完整的工作和恢复标记，条件只判断是否存在匹配结果。未知输入会提示并退出，不切换 VPN。不要把入口改成“没有值”，这会让没有输入的手动点击进入错误分支。V3.1 direct 仍可独立使用。
+已暂停作为默认入口的 full 使用 LC-Refresh-V3-2。较早版本的源代码和测试保留在 Git 历史中。设计上手动点击不传文本应进入 URL 调度分支，但真机提示输入文本，故已停用该默认路径。输入有值时，匹配文本动作分别识别完整的工作和恢复标记，条件只判断是否存在匹配结果。未知输入会提示并退出，不切换 VPN。不要把入口改成“没有值”，这会让没有输入的手动点击进入错误分支。V3.1 direct 仍可独立使用。
