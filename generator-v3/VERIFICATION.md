@@ -1,0 +1,60 @@
+# V3 兼容性报告与验收记录
+
+2026-12-30 · 候选版 · 未完成真机验收
+
+## 已有证据
+
+使用 iPhone 导出的原始签名文件在私有目录解包。AEA1 元数据中的 SigningCertificateChain 与工作流载荷分离，AA01 中只有目录和 Shortcut.wflow。原生工作流含 12 个顶层字段。未在这份工作流内发现单独的第三方动作注册表。
+
+- 样本顺序为 Refresh All Apps、Launch App、LocalDevVPN、Shadowrocket。AppIntentDescriptor 包含 Name、BundleIdentifier、TeamIdentifier、AppIntentIdentifier。刷新标识是 RefreshAllIntent，启动标识是 LaunchAppExtension。样本未使用独立的 IntentIdentifier 字段。
+- 这份自签样本中，应用标识末段与团队标识相同。动作标识由应用标识、点号及 AppIntentIdentifier 组成。不要把稳定的应用名前缀误作手机上实际注册的标识。更换签名身份、重装后需要重新比对注册。
+- VPN 实体包含配置 UUID、应用描述、标题、服务器描述与状态字段。状态是导出时的快照，不能证明执行时的连接情况。full 使用两个原始实体。导入问题是可选实验，尚无证据表明它可以重新绑定 App Intent 的团队标识。
+- V1 待签名文件中的四个动作与样本逐字段相同，包括动作 UUID。其余顶层参数无差异。V1 改了操作顺序并增加等待及通知。用户报告导入后两个 App Intent 未知。没有取得该次实际导入的签名文件，不能把故障归到特定签名服务。
+- V2 调用未建立的 LC-Refresh-Core，手机报未找到快捷指令。V3 回归测试拒绝 runworkflow，并检查 full 中无 Launch App 依赖。
+
+## 签名与控制变量
+
+A 为原始签名样本，不改任何字节。B、C、D 和 full 均已通过 HubSign 私下签名，未提交任何真实样本、个人标识或私人签名文件。
+
+| 对照 | 已完成的离线检查 |
+| --- | --- |
+| A | 原始 4 个动作可解包 |
+| B | 同 4 个动作重签，保留参数和顺序 |
+| C | 仅原生刷新动作，签后保留 |
+| D | 连接、等待 8 秒、刷新、恢复，4 步已比对 |
+| full | 24 个动作和控制步骤，含 Wi-Fi 检查、回调及通知 |
+
+B、C、D 和 full 的签后工作流与相应签前内容比较，唯一观察到的语义差异均为 WFWorkflowClientVersion 从 5114.0.8.3 变为 1505.3。虚构应用对照也观察到版本变化。未发现重签删掉描述符、改写团队标识或丢失 VPN 配置。**版本变化与未知操作之间没有已证实的因果关系。**
+
+四份归档的中间证书及根证书均与原生导出相同，以该根为参照的 OpenSSL 证书链检查通过。这不证明整个归档签名已由设备验证。签后内容比对、证书链检查和系统的导入授权是三个不同检查。Apple CLI 对照仅使用虚构标识，结果见下文。
+
+## 实现依据及风险
+
+- [LiveContainer 上游实现](https://github.com/LiveContainer/LiveContainer/blob/main/SideStoreSupport/SideStore.swift) 在需要时通过 LiveProcess 启动内置 SideStore，并等待调用返回，某些路径会抛错或提前返回。上游 main 不能代表每个已安装的二合一构建。未能按 3.8.18 或 v3.8.18 标签定位对应源码。缺少 LiveProcess 等运行错误应与导入时“未知操作”分开判断。
+- [Apple 的回调说明](https://support.apple.com/en-am/guide/shortcuts/apdcd7f20a6f/10.0/ios/27) 支持 x-error 和 x-cancel。单文件自调用、名称解析、系统确认和取消回调仍需要真机确认。快捷指令被强制终止时不承诺自动恢复。回调仅使用 shortcuts 协议，不把任务结果传出设备。
+- [Apple 导入问题](https://support.apple.com/zh-cn/guide/shortcuts-mac/apdf330fd3a0/mac) 和 [Apple 命令行签名](https://support.apple.com/zh-cn/guide/shortcuts-mac/apd455c82f02/mac) 分别说明共享字段问询和签名服务。具体条件字段参考 [Cherri v2.3.0](https://github.com/electrikmilk/cherri/tree/v2.3.0)。
+
+## 发布记录
+
+1. 源码已提交到 [独立 V3 开发提交](https://github.com/miketoryan/iOS-Shortcuts/commit/1d2e09a4ce77a19e5fca4a9c4d199bed869fb905)，未改 main 或 V2。
+2. 本地与 [GitHub 构建任务](https://github.com/miketoryan/iOS-Shortcuts/actions/runs/52736473930/job/163218747874) 各通过 16 项单元测试。另对私人签后 full 重新模拟入口、离线、在线和恢复分支，路径符合预期。
+3. 工作流结构、条件组、变量引用、原生实体、签名差异检查已通过。分支模拟无法验证 iOS 的实际行为。
+4. 签名服务返回 AEA1，工作流可回读并比较。签名文件还需设备导入确认。
+5. GitHub 公开发布仅包含可复用生成器及 Wi-Fi 诊断成品。真实第三方参数仅用于私下交付，未公开上传。
+
+6. 公开 Wi-Fi 文件从 [固定提交](https://github.com/miketoryan/iOS-Shortcuts/commit/3f7142507c3afe6f50df5559dd0f5dc469e9be70) 下载返回 HTTP 200，22338 字节，Git blob 匹配，签后工作流复验通过。私人文件已保存，尚无手机端下载确认。
+7. iPhone 导入待验证。
+8. App Intent、两条 VPN、条件和 URL 动作识别待验证。
+9. 续签、描述文件及应用启动待验证。
+10. 正常和失败分支的 Shadowrocket 恢复均待验证。
+
+[Apple CLI 合成样本对照任务](https://github.com/miketoryan/iOS-Shortcuts/actions/runs/52736473930/job/163218747469) 在北京时间 2026-12-30 19:06 查询时仍在排队，尚无结果。不能从 Linux 构建成功推断原生签名成功。
+
+## 真机验收步骤
+
+首次只导入 full，保留原名。检查动作后决定是否运行。对照文件只用于定位故障，无需作为依赖安装。
+
+- 如有未知操作，先停止执行。比较 A 与 B 的导入预览，避免覆盖原件。A 也失败时优先检查当前安装注册与样本是否仍一致。A 成功而 B 失败时重点排查重签和重新序列化阶段。B 成功时再按需比较 C、D 和 full 来区分动作组合与调度问题。每项记录导入结果与未知操作名，不记录设备标识。
+- 无 Wi-Fi 时，应停止并保持原 VPN。在线时，先记下 My Apps 原有效期和当前节点。运行后对照 My Apps 到期日期、LiveContainer 和容器内应用能否启动、代理是否恢复到原节点。
+- 按 [官方续签验证指南](https://livecontainer.github.io/docs/guides/refresh-verification) 查看 StikDebug 的 Tools → App Expiry。核对最新描述文件到期日和所需权限，排除 Missing Entitlements。仅凭动作返回、通知、当天仍可启动或 My Apps 更新不足以通过此项。
+- 确保能手动恢复代理后，再验证取消或实际错误时是否触发恢复分支。未观察到的情况保留待验状态。不要为了测试而删除有效描述文件或更改节点。
