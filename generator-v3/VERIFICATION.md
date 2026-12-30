@@ -48,7 +48,7 @@ B、C、D 和 full 的签后工作流与相应签前内容比较，唯一观察�
 9. 续签、描述文件及应用启动待验证。
 10. 正常和失败分支的 Shadowrocket 恢复均待验证。
 
-[Apple CLI 合成样本对照任务](https://github.com/miketoryan/iOS-Shortcuts/actions/runs/52736473930/job/163218747469) 在北京时间 2026-12-30 19:08 查询时仍在排队，尚无结果。不能从 Linux 构建成功推断原生签名成功。
+[Apple CLI 合成样本对照任务](https://github.com/miketoryan/iOS-Shortcuts/actions/runs/52736473930/job/163218747469) 后续显示已取消，未得到原生签名结论。不能从 Linux 构建成功推断原生签名成功。
 
 ## 真机验收步骤
 
@@ -86,3 +86,12 @@ V3.2 取消这三处比较。入口检查输入是否存在，在有输入的分
 ## 不含个人标识的安装候选
 
 LC-Refresh-Setup-V3 使用上游基础标识与 RefreshAllIntent，省略团队字段和后缀。两个 WFVPN 实体均未写入，导入问询对应从零计数的第 2 和第 5 个动作。公开生成器不接受私人输入，签名后须与白名单配方一致。27 项本地测试通过。已与原生样本对照，公开配方不含实际团队标识、两个 VPN 标识及原有动作 UUID。未在设备上核实导入问询、无后缀绑定及执行结果。
+
+## 仅使用 GitHub 托管 Mac 的分享实验
+
+[独立检查工作流](../.github/workflows/hosted-shortcuts-check.yml) 只读取仓库，用单个文本动作作对照，不配置 Apple 账号，不上传用户文件。任务成功仅表示收集到了诊断信息，是否发布需单独核实 URL 和目标内容。
+
+- [macOS 26 任务](https://github.com/miketoryan/iOS-Shortcuts/actions/runs/52743876173/job/163243630247) 的 shortcuts 帮助列出 run、list、view、sign。share --help 返回顶层帮助，即使退出码为零也不代表支持分享。Shortcuts 和 Shortcuts Events 的脚本字典只列出 run。测试进程有辅助功能权限，原生签名仍因未登录 iCloud 退出，退出码为 1。没有 AEA1 成品或苹果分享链接。
+- [macOS 15 对照](https://github.com/miketoryan/iOS-Shortcuts/actions/runs/52743876173/job/163243631000) 在记录时仍在排队，暂不据此作判断。
+- [Apple 的命令行签名说明](https://support.apple.com/zh-cn/guide/shortcuts-mac/apd455c82f02/mac)规定输出文件。[Apple 的共享步骤](https://support.apple.com/zh-cn/guide/shortcuts-mac/apdf01f8c054/mac)通过快捷指令 App 拷贝 iCloud 链接。[GitHub 托管环境](https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job)为每个标准 macOS 任务分配新的虚拟机，不能依赖前一次交互登录状态。
+- 已重新下载 [GitHub 分支中的通用安装候选](https://github.com/miketoryan/iOS-Shortcuts/raw/refs/heads/generator-v3/dist/v3/LC-Refresh-Setup-V3.shortcut)，HTTP 200，22912 字节，与已核验签名文件一致。现有流程继续用 HubSign 签名。此地址分发文件，不具备 iCloud 原生分享链接的功能。
