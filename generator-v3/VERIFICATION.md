@@ -37,18 +37,18 @@ B、C、D 和 full 的签后工作流与相应签前内容比较，唯一观察�
 ## 发布记录
 
 1. 源码已提交到 [独立 V3 开发提交](https://github.com/miketoryan/iOS-Shortcuts/commit/1d2e09a4ce77a19e5fca4a9c4d199bed869fb905)，未改 main 或 V2。
-2. 本地与 [GitHub 构建任务](https://github.com/miketoryan/iOS-Shortcuts/actions/runs/52736473930/job/163218747874) 各通过 16 项单元测试。另对私人签后 full 重新模拟入口、离线、在线和恢复分支，路径符合预期。
+2. 本地与 [GitHub 构建任务](https://github.com/miketoryan/iOS-Shortcuts/actions/runs/52736473930/job/163218747874) 各通过 16 项单元测试。原稳定版 5 项测试复跑通过，已核对两个分支的原始免打扰成品 Git blob 一致。另对私人签后 full 重新模拟入口、离线、在线和恢复分支，路径符合预期。
 3. 工作流结构、条件组、变量引用、原生实体、签名差异检查已通过。分支模拟无法验证 iOS 的实际行为。
 4. 签名服务返回 AEA1，工作流可回读并比较。签名文件还需设备导入确认。
 5. GitHub 公开发布仅包含可复用生成器及 Wi-Fi 诊断成品。真实第三方参数仅用于私下交付，未公开上传。
 
-6. 公开 Wi-Fi 文件从 [固定提交](https://github.com/miketoryan/iOS-Shortcuts/commit/3f7142507c3afe6f50df5559dd0f5dc469e9be70) 下载返回 HTTP 200，22338 字节，Git blob 匹配，签后工作流复验通过。私人文件已保存，尚无手机端下载确认。
-7. iPhone 导入待验证。
+6. 公开 Wi-Fi 文件从 [固定提交](https://github.com/miketoryan/iOS-Shortcuts/commit/3f7142507c3afe6f50df5559dd0f5dc469e9be70) 下载返回 HTTP 200，22338 字节，Git blob 匹配，签后工作流复验通过。私人 .shortcut 在聊天预览时出现“未找到文件”，未进入快捷指令导入页。已改用只含一个同名签名文件的 ZIP 作为备用交付，并从私人资料库回读两种格式，与签名输出逐字节一致。ZIP 手机端打开结果待确认。
+7. iPhone 导入待验证。文件预览错误不能用来判定 iOS 拒绝签名或第三方动作注册失败。
 8. App Intent、两条 VPN、条件和 URL 动作识别待验证。
 9. 续签、描述文件及应用启动待验证。
 10. 正常和失败分支的 Shadowrocket 恢复均待验证。
 
-[Apple CLI 合成样本对照任务](https://github.com/miketoryan/iOS-Shortcuts/actions/runs/52736473930/job/163218747469) 在北京时间 2026-12-30 19:06 查询时仍在排队，尚无结果。不能从 Linux 构建成功推断原生签名成功。
+[Apple CLI 合成样本对照任务](https://github.com/miketoryan/iOS-Shortcuts/actions/runs/52736473930/job/163218747469) 在北京时间 2026-12-30 19:08 查询时仍在排队，尚无结果。不能从 Linux 构建成功推断原生签名成功。
 
 ## 真机验收步骤
 
