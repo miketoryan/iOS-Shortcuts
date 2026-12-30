@@ -1,0 +1,76 @@
+name: Hosted Mac Shortcuts capability report
+on:
+  push:
+    branches: [generator-v3]
+    paths: ['.github/workflows/hosted-shortcuts-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/generator-v3'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Apple command surfaces and test an unsigned public workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          sw_vers -productVersion
+          uname -m
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, plistlib, re, subprocess, xml.etree.ElementTree as ET
+
+          def run(*args, timeout=15):
+              try:
+                  p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+                  return p.returncode, p.stdout + p.stderr
+              except subprocess.TimeoutExpired:
+                  return 124, 'timeout'
+              except FileNotFoundError:
+                  return 127, 'not installed'
+
+          # This probe never signs in, publishes, changes permissions, or reads user shortcuts.
+          cli='/usr/bin/shortcuts'
+          status,helptext=run(cli,'--help')
+          print('CLI help exit:',status)
+          print(helptext[:2300])
+          for name in ['share','sign']:
+              rc,txt=run(cli,name,'--help')
+              print(name,'help exit:',rc,txt[:900])
+          for app in ['/System/Applications/Shortcuts.app','/System/Library/CoreServices/Shortcuts Events.app']:
+              rc,xml=run('/usr/bin/sdef',app)
+              if rc:
+                  print(app,'scripting dictionary unavailable',rc)
+                  continue
+              try:
+                  commands=sorted({c.get('name','') for c in ET.fromstring(xml).iter('command')})
+                  print(app,'scriptable commands:',commands)
+              except ET.ParseError:
+                  print(app,'unexpected dictionary format')
+          rc,out=run('/usr/bin/swift','-e','import ApplicationServices; print(AXIsProcessTrusted())',timeout=45)
+          print('Accessibility consent for test process:',out.strip() if out.strip() in ['true','false'] else 'unknown')
+          # One benign Apple action. Discard the test result with the hosted VM.
+          tmp=Path(os.environ['RUNNER_TEMP'])
+          src,dst=tmp/'Demo.shortcut',tmp/'Demo-signed.shortcut'
+          demo={'WFWorkflowMinimumClientVersion':900,'WFWorkflowMinimumClientVersionString':'900',
+                'WFWorkflowClientVersion':'1505.3','WFWorkflowActions':[
+                {'WFWorkflowActionIdentifier':'is.workflow.actions.gettext',
+                 'WFWorkflowActionParameters':{'WFTextActionText':'Public demo'}}],
+                'WFWorkflowTypes':[],'WFWorkflowInputContentItemClasses':[],
+                'WFWorkflowOutputContentItemClasses':[], 'WFWorkflowImportQuestions':[]}
+          src.write_bytes(plistlib.dumps(demo,fmt=plistlib.FMT_BINARY))
+          rc,txt=run(cli,'sign','--mode','anyone','--input',str(src),'--output',str(dst),timeout=60)
+          print('sign exit:',rc,'AEA1:',dst.exists() and dst.read_bytes().startswith(b'AEA1'))
+          print('sign returned iCloud shortcut URL:',bool(re.search(r'https://(www[.])?icloud[.]com/shortcuts/[0-9a-fA-F]{32}',txt)))
+          if rc:
+              print('sign diagnostic:',re.sub(r'[^ ]+@[^ ]+','[redacted]',txt.replace(str(tmp),'[tmp]'))[:500])
+          PY
